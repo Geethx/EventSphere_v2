@@ -1,0 +1,52 @@
+# SAST: SonarQube Cloud analysis of the React frontend (IS4660 Group 13, Policy 2.1 / section 3.1)
+name: SAST - SonarQube Cloud
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, synchronize, reopened]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: read
+
+env:
+  SONAR_PROJECT_KEY: IsuriUpadya_EventSphere_v2
+
+jobs:
+  sonar:
+    name: Analyse
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: SonarQube Cloud scan
+        id: analysis
+        continue-on-error: true
+        uses: SonarSource/sonarqube-scan-action@v6
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          SONAR_HOST_URL: ${{ secrets.SONAR_HOST_URL }}
+        with:
+          args: >
+            -Dsonar.qualitygate.wait=true
+            -Dsonar.qualitygate.timeout=300
+
+      - name: Policy 3.1 security gate (fail on BLOCKER/HIGH security issues)
+        if: always()
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          SONAR_HOST_URL: ${{ secrets.SONAR_HOST_URL }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          BRANCH_NAME: ${{ github.ref_name }}
+        run: bash .github/scripts/sonar-security-gate.sh
+
+      - name: Fail if the SonarQube Cloud quality gate failed
+        if: steps.analysis.outcome == 'failure'
+        run: |
+          echo "::error::SonarQube Cloud quality gate (Sonar way) failed. See the scan step log and the SonarQube Cloud project page."
+          exit 1
