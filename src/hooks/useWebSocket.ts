@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { Client } from "@stomp/stompjs";
 import SockJS from "sockjs-client";
 import { useAuth } from "../contexts/AuthContext";
+import { supabase } from "../lib/supabase";
 import toast from "react-hot-toast";
 
 interface WebSocketHookProps {
@@ -15,16 +16,23 @@ export function useWebSocket({ onNotificationReceived }: WebSocketHookProps) {
   useEffect(() => {
     if (!user?.id) return;
 
-    const token = localStorage.getItem("token");
-    if (!token) return;
-
     const client = new Client({
       // For modern browsers, we can use the brokerURL directly if SockJS is not strictly required.
       // But we are required to configure with SockJS as fallback in backend.
       // With stompjs v6, we use webSocketFactory for SockJS.
       webSocketFactory: () => new SockJS(`${import.meta.env.VITE_API_BASE_URL || "http://localhost:8080"}/ws`),
-      connectHeaders: {
-        Authorization: `Bearer ${token}`,
+      // Policy 2.2 (RSK-02): take the current access token from the Supabase session on every
+      // (re)connect. The old code read localStorage "token", which nothing ever wrote, so the
+      // socket never authenticated. Fetching per connect also picks up refreshed 15-minute tokens.
+      beforeConnect: async (stompClient) => {
+        const {
+          data: { session },
+        } = await supabase.auth.getSession();
+        if (!session?.access_token) {
+          await stompClient.deactivate();
+          return;
+        }
+        stompClient.connectHeaders = { Authorization: `Bearer ${session.access_token}` };
       },
       debug: (str) => {
         // console.log(str);
@@ -51,8 +59,8 @@ export function useWebSocket({ onNotificationReceived }: WebSocketHookProps) {
     };
 
     client.onStompError = (frame) => {
-      console.error("Broker reported error: " + frame.headers["message"]);
-      console.error("Additional details: " + frame.body);
+      // Do not print frame bodies: they can echo request details (Policy 2.2 statement 7).
+      console.error("WebSocket connection refused by the server:", frame.headers["message"]);
     };
 
     // Initiates the WebSocket connection
