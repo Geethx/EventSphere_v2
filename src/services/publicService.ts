@@ -244,7 +244,8 @@ export const submitPartnershipRequest = (
  * GET /api/public/tenants/{tenantId}/faculties
  */
 export const getTenantFaculties = (tenantId: string): Promise<FacultyDto[]> =>
-  api.get<FacultyDto[]>(`/api/public/tenants/${tenantId}/faculties`).then(r => r.data);
+  // SonarQube S-07 (tssecurity:S8476): encode the user-selected id before putting it in the path.
+  api.get<FacultyDto[]>(`/api/public/tenants/${encodeURIComponent(tenantId)}/faculties`).then(r => r.data);
 
 /**
  * POST /api/v1/public/disputes

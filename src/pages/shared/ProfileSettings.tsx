@@ -5,6 +5,7 @@ import DynamicButton from '../../components/ui/DynamicButton';
 import { useAuth } from '../../contexts/AuthContext';
 import SidebarLayout from '../../components/ui/SidebarLayout';
 import api from '../../lib/api';
+import { supabase } from '../../lib/supabase';
 import toast from 'react-hot-toast';
 
 export default function ProfileSettings() {
@@ -51,7 +52,10 @@ export default function ProfileSettings() {
     try {
       // Supabase password update via API proxy
       await api.put('/api/identity/users/me/password', { password: newPass });
-      toast.success('Password updated successfully!');
+      // Policy 2.2 statement 6c: a password change revokes the user's other sessions
+      // (refresh tokens on other devices), so a stolen session cannot outlive the change.
+      await supabase.auth.signOut({ scope: 'others' });
+      toast.success('Password updated. You have been signed out on your other devices.');
       form.reset();
     } catch (err: any) {
       toast.error(err?.response?.data?.message ?? 'Failed to update password.');
